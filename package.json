@@ -1,0 +1,17 @@
+{
+  "name": "ai-crawler-checker",
+  "version": "1.0.0",
+  "description": "Check if GPTBot, ClaudeBot, OAI-SearchBot and other AI crawlers can access your site. Reads robots.txt per RFC 9309.",
+  "type": "module",
+  "main": "src/index.js",
+  "exports": "./src/index.js",
+  "bin": { "ai-crawler-checker": "bin/cli.js" },
+  "files": ["src", "bin"],
+  "scripts": { "test": "node --test" },
+  "engines": { "node": ">=18" },
+  "keywords": ["robots.txt", "ai crawler", "gptbot", "claudebot", "oai-searchbot", "perplexitybot", "seo", "geo", "rfc9309"],
+  "homepage": "https://sirlev.com/tools/ai-crawler-checker/",
+  "repository": { "type": "git", "url": "git+https://github.com/sirlev-com/ai-crawler-checker.git" },
+  "author": "Sirlev (https://sirlev.com)",
+  "license": "MIT"
+}
