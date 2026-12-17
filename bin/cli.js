@@ -26,11 +26,11 @@ const result = file
   ? { domain: file, found: true, ...checkRobotsText(await readFile(file, 'utf8'), { path }) }
   : await checkDomain(target, { path }).catch(err => { console.error(err.message); process.exit(1); });
 
-if (json) {
-  console.log(JSON.stringify(result, null, 2));
-  process.exit(0);
-}
+// Set exitCode instead of calling process.exit, so open sockets close cleanly (Windows asserts otherwise).
+if (json) console.log(JSON.stringify(result, null, 2));
+else printTable(result);
 
+function printTable(result) {
 const tty = process.stdout.isTTY && !process.env.NO_COLOR;
 const paint = (code, s) => (tty ? `\x1b[${code}m${s}\x1b[0m` : s);
 const ok = s => paint(32, s), bad = s => paint(31, s), dim = s => paint(2, s);
@@ -56,3 +56,4 @@ for (const role of ['search', 'user', 'training']) {
 const blockedSearch = result.bots.filter(b => b.role === 'search' && !b.allowed).map(b => b.ua);
 if (blockedSearch.length) console.log(bad(`AI search is blocked for ${blockedSearch.join(', ')}. Those bots decide if you can be cited in AI answers.\n`));
 console.log(dim('Server, CDN and JavaScript checks: https://sirlev.com/tools/ai-crawler-checker/\n'));
+}
