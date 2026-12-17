@@ -42,13 +42,16 @@ A common, deliberate setup is to block training and keep AI search open.
 
 ```
 npx ai-crawler-checker example.com
-npx ai-crawler-checker https://example.com/blog/some-post
+npx ai-crawler-checker example.com/blog/some-post
+npx ai-crawler-checker http://www.example.com
 npx ai-crawler-checker example.com --path /blog/some-post
 npx ai-crawler-checker example.com --json
 npx ai-crawler-checker --file ./robots.txt
 ```
 
-A full URL checks that page. `--path` does the same with a bare domain; in Git Bash on Windows use the full URL form, because Git Bash rewrites arguments that start with `/`. `--file` reads a local robots.txt, useful before you deploy a change. `--json` prints machine readable output.
+A URL with a path checks that page. The host and scheme are used exactly as given, because robots.txt applies per host: `www.example.com` and `example.com` can have different files. `--path` sets the page for a bare domain; in Git Bash on Windows put the path in the URL instead, because Git Bash rewrites arguments that start with `/`. `--file` reads a local robots.txt, useful before you deploy a change. `--json` prints machine readable output.
+
+Exit code 0 means robots.txt was read (or there is none), 1 means bad arguments, and 2 means robots.txt could not be read, so the result is unknown.
 
 ## As a library
 
@@ -56,6 +59,7 @@ A full URL checks that page. `--path` does the same with a bare domain; in Git B
 import { checkDomain, checkRobotsText, robotsVerdict, parseRobots, BOTS } from 'ai-crawler-checker';
 
 const result = await checkDomain('example.com');
+// bot.allowed is true, false, or null when robots.txt could not be read
 for (const bot of result.bots) console.log(bot.ua, bot.allowed, bot.rule);
 
 const offline = checkRobotsText('User-agent: GPTBot\nDisallow: /', { path: '/' });
@@ -69,10 +73,14 @@ const verdict = robotsVerdict(parseRobots(text), 'OAI-SearchBot', '/pricing');
 The parser follows [RFC 9309](https://www.rfc-editor.org/rfc/rfc9309), the robots.txt standard.
 
 - A group that names the bot overrides the `User-agent: *` group. Groups that name the same bot are merged.
+- Consecutive `User-agent` lines share one group until an `Allow` or `Disallow` line, so a `Crawl-delay` between them does not split it (Google reads it the same way).
 - User agents match on the whole product token, case insensitive. A group for `Applebot` does not apply to `Applebot-Extended`.
 - The longest matching rule wins. On a tie, `Allow` wins.
-- `*` matches any characters and `$` anchors the end of the path.
-- A missing robots.txt (4xx) allows everything. A server error (5xx) is treated as a full block, as the standard says.
+- `*` matches any characters and `$` anchors the end of the path. An escaped `%2A` is a literal asterisk.
+- Paths and rules are compared in one normalized form, so `/~joe`, `/%7Ejoe` and `/%7ejoe` are the same path, and `/ü` equals `/%C3%BC`.
+- Only the first 500 KiB of the file is read, like Google.
+- A missing robots.txt (404 and other 4xx) allows everything. A server error (5xx) is treated as a full block, as the standard says.
+- 401, 403 and 429 usually mean the server refused this checker, so every bot is reported as unknown (`allowed: null`) instead of allowed. The same goes for network errors and timeouts.
 
 ## What this does not check
 

@@ -43,7 +43,7 @@ test('no arguments prints help and exits 1', async () => {
 });
 
 test('--help exits 0', async () => {
-  const r = await run('--help', 'x');
+  const r = await run('--help');
   assert.equal(r.code, 0);
 });
 
@@ -68,5 +68,22 @@ test('--path that is not a URL path is an error', async () => {
 test('a non-domain target is an error', async () => {
   const r = await run('not_a_domain');
   assert.equal(r.code, 1);
-  assert.match(r.stderr, /Not a domain/);
+  assert.match(r.stderr, /Not a domain or URL/);
+});
+
+test('-h exits 0', async () => {
+  assert.equal((await run('-h')).code, 0);
+});
+
+test('--path=value form works and the path is in JSON', async () => {
+  const r = await run('--file', robots, '--path=/private/x', '--json');
+  const j = JSON.parse(r.stdout);
+  assert.equal(j.path, '/private/x');
+  assert.equal(j.bots.find(b => b.ua === 'OAI-SearchBot').allowed, false);
+});
+
+test('unknown option is an error', async () => {
+  const r = await run('--file', robots, '--pth', '/x');
+  assert.equal(r.code, 1);
+  assert.match(r.stderr, /Unknown option: --pth/);
 });

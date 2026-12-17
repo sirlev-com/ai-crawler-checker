@@ -25,7 +25,7 @@ test('requests https://<domain>/robots.txt with its own user agent', async () =>
   let seen;
   stub(200, 'User-agent: *\nDisallow:', (url, init) => { seen = { url, ua: init.headers['User-Agent'] }; });
   await checkDomain('https://www.Example.com/some/page');
-  assert.equal(seen.url, 'https://example.com/robots.txt');
+  assert.equal(seen.url, 'https://www.example.com/robots.txt');
   assert.match(seen.ua, /ai-crawler-checker/);
 });
 
@@ -42,6 +42,7 @@ test('403 is reported as refused, not as missing', async () => {
   const r = await checkDomain('example.com');
   assert.equal(r.found, false);
   assert.equal(r.refused, true);
+  assert.ok(r.bots.every(b => b.allowed === null));
 });
 
 test('429 is reported as refused', async () => {
@@ -67,6 +68,7 @@ test('network failure returns an error instead of throwing', async () => {
   globalThis.fetch = async () => { throw new TypeError('fetch failed'); };
   const r = await checkDomain('example.com');
   assert.equal(r.error, 'FETCH_FAILED');
+  assert.ok(r.bots.every(b => b.allowed === null), 'unreachable must not look allowed');
 });
 
 test('timeout is reported as TIMEOUT', async () => {
@@ -77,7 +79,7 @@ test('timeout is reported as TIMEOUT', async () => {
 test('a non-domain throws before any request', async () => {
   let called = false;
   globalThis.fetch = async () => { called = true; };
-  await assert.rejects(checkDomain('localhost'), /Not a domain/);
+  await assert.rejects(checkDomain('localhost'), /Not a domain or URL/);
   assert.equal(called, false);
 });
 

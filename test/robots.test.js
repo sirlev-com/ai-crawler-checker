@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { parseRobots, robotsVerdict } from '../src/robots.js';
-import { checkRobotsText, normalizeDomain } from '../src/index.js';
+import { checkRobotsText, parseTarget } from '../src/index.js';
 
 const v = (txt, ua, path = '/') => robotsVerdict(parseRobots(txt), ua, path);
 
@@ -87,9 +87,14 @@ test('checkRobotsText reports every bot with its rule', () => {
   assert.equal(r.bots.find(b => b.ua === 'OAI-SearchBot').allowed, true);
 });
 
-test('normalizeDomain', () => {
-  assert.equal(normalizeDomain('https://www.Example.com/path?q=1'), 'example.com');
-  assert.equal(normalizeDomain('not a domain'), null);
+test('parseTarget keeps host and scheme, reads the path', () => {
+  assert.deepEqual(parseTarget('https://www.Example.com/path?q=1'), { origin: 'https://www.example.com', host: 'www.example.com', path: '/path?q=1' });
+  assert.deepEqual(parseTarget('example.com/blog/post'), { origin: 'https://example.com', host: 'example.com', path: '/blog/post' });
+  assert.equal(parseTarget('http://example.com').origin, 'http://example.com');
+  assert.equal(parseTarget('münchen.de').host, 'xn--mnchen-3ya.de');
+  assert.equal(parseTarget('not a domain'), null);
+  assert.equal(parseTarget('localhost'), null);
+  assert.equal(parseTarget('ftp://example.com'), null);
 });
 
 test('CR only, CRLF and BOM are read', () => {
@@ -120,4 +125,42 @@ test('a hostile wildcard pattern finishes quickly', () => {
   const start = Date.now();
   assert.equal(v(txt, 'GPTBot', '/' + 'a'.repeat(5000)).allowed, true);
   assert.ok(Date.now() - start < 1000);
+});
+
+test('lines other than Allow and Disallow do not split a user-agent block', () => {
+  const txt = 'User-agent: GPTBot\nCrawl-delay: 10\nUser-agent: ClaudeBot\nDisallow: /';
+  assert.equal(v(txt, 'GPTBot').allowed, false);
+  assert.equal(v(txt, 'ClaudeBot').allowed, false);
+});
+
+test('a rule line still ends the user-agent block', () => {
+  const txt = 'User-agent: GPTBot\nDisallow: /a/\nUser-agent: ClaudeBot\nDisallow: /';
+  assert.equal(v(txt, 'GPTBot', '/b/').allowed, true);
+});
+
+test('product token stops at the first non-token character', () => {
+  assert.equal(v('User-agent: GPTBot;\nDisallow: /', 'GPTBot').allowed, false);
+});
+
+test('an escaped asterisk is a literal, not a wildcard', () => {
+  assert.equal(v('User-agent: *\nDisallow: /a%2Ab', 'GPTBot', '/aXXb').allowed, true);
+  assert.equal(v('User-agent: *\nDisallow: /a%2Ab', 'GPTBot', '/a%2ab').allowed, false);
+});
+
+test('encoded and raw forms of one path have equal length, so Allow wins the tie', () => {
+  assert.equal(v('User-agent: *\nDisallow: /%C3%BC\nAllow: /ü', 'GPTBot', '/ü').allowed, true);
+});
+
+test('one malformed escape does not stop decoding the rest', () => {
+  assert.equal(v('User-agent: *\nDisallow: /café', 'GPTBot', '/caf%C3%A9/%E0%A4%A').allowed, false);
+});
+
+test('escape hex case does not matter', () => {
+  assert.equal(v('User-agent: *\nDisallow: /a%2fb', 'GPTBot', '/a%2Fb').allowed, false);
+});
+
+test('rules past 500 KiB are ignored', () => {
+  const txt = 'User-agent: *\nDisallow: /a\n' + '#'.repeat(500 * 1024) + '\nDisallow: /b';
+  assert.equal(v(txt, 'GPTBot', '/a').allowed, false);
+  assert.equal(v(txt, 'GPTBot', '/b').allowed, true);
 });

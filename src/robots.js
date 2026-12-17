@@ -1,43 +1,71 @@
-// robots.txt parsing and matching, following RFC 9309.
+// robots.txt parsing and matching, following RFC 9309 and Google's documented behavior
+// where the RFC leaves room.
 // https://www.rfc-editor.org/rfc/rfc9309
+// https://developers.google.com/search/docs/crawling-indexing/robots/robots_txt
+
+// Google stops reading after 500 KiB; so do we.
+export const MAX_ROBOTS_BYTES = 500 * 1024;
 
 /**
  * Parse robots.txt text into groups of user agents and rules.
- * Consecutive User-agent lines share one group. Sitemap lines are collected separately.
+ * User-agent lines belong to the same group until an Allow or Disallow line appears,
+ * so other records between them (Crawl-delay, Sitemap, unknown lines) don't split a group.
  */
 export function parseRobots(text) {
   const groups = [];
   const sitemaps = [];
   let current = null;
-  let lastWasAgent = false;
-  for (const raw of String(text).split(/\r\n|\r|\n/)) {
+  let inAgentLines = false;
+  for (const raw of String(text).slice(0, MAX_ROBOTS_BYTES).split(/\r\n|\r|\n/)) {
     const line = raw.split('#')[0].trim();
     const colon = line.indexOf(':');
     if (colon < 0) continue;
     const key = line.slice(0, colon).trim().toLowerCase();
     const value = line.slice(colon + 1).trim();
     if (key === 'user-agent') {
-      if (!lastWasAgent || !current) {
+      if (!inAgentLines || !current) {
         current = { agents: [], rules: [] };
         groups.push(current);
       }
-      current.agents.push(productToken(value));
-      lastWasAgent = true;
+      const token = productToken(value);
+      if (token) current.agents.push(token);
+      inAgentLines = true;
     } else if (key === 'allow' || key === 'disallow') {
       if (current) current.rules.push({ type: key, path: value });
-      lastWasAgent = false;
+      inAgentLines = false;
     } else if (key === 'sitemap') {
       sitemaps.push(value);
-    } else {
-      lastWasAgent = false;
     }
   }
   return { groups, sitemaps };
 }
 
-// "GPTBot/1.2 (+https://...)" becomes "gptbot". RFC 9309 matches on the product token only.
+// "GPTBot/1.2 (+https://...)" and "GPTBot;" both become "gptbot".
+// The product token is the leading run of letters, "_" and "-" (RFC 9309 section 2.2.1).
 function productToken(value) {
-  return value.split(/[\/\s]/)[0].toLowerCase();
+  if (value.startsWith('*')) return '*';
+  const m = value.match(/^[A-Za-z_-]+/);
+  return m ? m[0].toLowerCase() : '';
+}
+
+const UNRESERVED = /[A-Za-z0-9\-._~]/;
+
+/**
+ * Bring a path or rule into one canonical form so equal URLs compare equal:
+ * escapes of unreserved characters are decoded ("%7E" to "~"), other escapes are
+ * upper-cased ("%2f" to "%2F", and "%2A" stays a literal, never a wildcard), and
+ * non-ASCII characters are UTF-8 percent-encoded ("ü" to "%C3%BC").
+ * A malformed escape is left as it is and does not affect the rest.
+ */
+export function normalizePath(s) {
+  return String(s)
+    .replace(/%([0-9A-Fa-f]{2})/g, (_, hex) => {
+      const ch = String.fromCharCode(parseInt(hex, 16));
+      return UNRESERVED.test(ch) ? ch : `%${hex.toUpperCase()}`;
+    })
+    .replace(/[^\x00-\x7F]+/g, m => {
+      try { return encodeURIComponent(m); } catch { return m; }
+    });
 }
 
 // Match without regular expressions: track every position in the path the pattern could have
@@ -63,10 +91,6 @@ function ruleMatches(pattern, path) {
   return true;
 }
 
-function decodePercent(path) {
-  try { return decodeURI(path); } catch { return path; }
-}
-
 /**
  * Decide whether a user agent may fetch a path.
  * Groups that name the bot win over "*". All matching groups are merged.
@@ -78,13 +102,13 @@ export function robotsVerdict(parsed, userAgent, path = '/') {
   const named = parsed.groups.filter(g => g.agents.includes(name));
   const star = parsed.groups.filter(g => g.agents.includes('*'));
   const used = named.length ? named : star;
-  const target = decodePercent(path);
+  const target = normalizePath(path);
   let best = null;
   for (const rule of used.flatMap(g => g.rules)) {
-    if (!ruleMatches(decodePercent(rule.path), target)) continue;
-    const length = rule.path.length;
-    if (!best || length > best.length || (length === best.length && rule.type === 'allow')) {
-      best = { ...rule, length };
+    const pattern = normalizePath(rule.path);
+    if (!ruleMatches(pattern, target)) continue;
+    if (!best || pattern.length > best.length || (pattern.length === best.length && rule.type === 'allow')) {
+      best = { ...rule, length: pattern.length };
     }
   }
   return {
