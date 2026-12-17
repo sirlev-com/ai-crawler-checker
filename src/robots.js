@@ -10,7 +10,7 @@ export function parseRobots(text) {
   const sitemaps = [];
   let current = null;
   let lastWasAgent = false;
-  for (const raw of String(text).split(/\r?\n/)) {
+  for (const raw of String(text).split(/\r\n|\r|\n/)) {
     const line = raw.split('#')[0].trim();
     const colon = line.indexOf(':');
     if (colon < 0) continue;
@@ -40,16 +40,27 @@ function productToken(value) {
   return value.split(/[\/\s]/)[0].toLowerCase();
 }
 
+// Match without regular expressions: track every position in the path the pattern could have
+// reached so far. Runs in O(pattern x path) time, so a hostile robots.txt with patterns like
+// "/*a*a*a*a...b" can't stall the process the way a backtracking regex would.
 function ruleMatches(pattern, path) {
   if (pattern === '') return false;
-  let re = '^';
+  let positions = [0];
   for (let i = 0; i < pattern.length; i++) {
     const ch = pattern[i];
-    if (ch === '*') re += '.*';
-    else if (ch === '$' && i === pattern.length - 1) re += '$';
-    else re += ch.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    if (ch === '$' && i === pattern.length - 1) return positions.includes(path.length);
+    if (ch === '*') {
+      const from = positions[0];
+      positions = [];
+      for (let p = from; p <= path.length; p++) positions.push(p);
+      continue;
+    }
+    const next = [];
+    for (const p of positions) if (p < path.length && path[p] === ch) next.push(p + 1);
+    if (!next.length) return false;
+    positions = next;
   }
-  return new RegExp(re).test(path);
+  return true;
 }
 
 function decodePercent(path) {

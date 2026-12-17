@@ -8,7 +8,7 @@
   "bin": { "ai-crawler-checker": "bin/cli.js" },
   "files": ["src", "bin"],
   "scripts": { "test": "node --test" },
-  "engines": { "node": ">=18" },
+  "engines": { "node": ">=20" },
   "keywords": ["robots.txt", "ai crawler", "gptbot", "claudebot", "oai-searchbot", "perplexitybot", "seo", "geo", "rfc9309"],
   "homepage": "https://sirlev.com/tools/ai-crawler-checker/",
   "repository": { "type": "git", "url": "git+https://github.com/sirlev-com/ai-crawler-checker.git" },

@@ -91,3 +91,33 @@ test('normalizeDomain', () => {
   assert.equal(normalizeDomain('https://www.Example.com/path?q=1'), 'example.com');
   assert.equal(normalizeDomain('not a domain'), null);
 });
+
+test('CR only, CRLF and BOM are read', () => {
+  assert.equal(v('User-agent: GPTBot\rDisallow: /\r', 'GPTBot').allowed, false);
+  assert.equal(v('User-agent: GPTBot\r\nDisallow: /\r\n', 'GPTBot').allowed, false);
+  assert.equal(v('\uFEFFUser-agent: GPTBot\nDisallow: /', 'GPTBot').allowed, false);
+});
+
+test('an Applebot group does not apply to Applebot-Extended', () => {
+  const txt = 'User-agent: Applebot\nAllow: /\n\nUser-agent: Applebot-Extended\nDisallow: /';
+  assert.equal(v(txt, 'Applebot-Extended').allowed, false);
+  assert.equal(v('User-agent: Applebot\nDisallow: /', 'Applebot-Extended').allowed, true);
+});
+
+test('percent encoding is compared decoded', () => {
+  assert.equal(v('User-agent: *\nDisallow: /%7Ejoe/', 'GPTBot', '/~joe/x').allowed, false);
+  assert.equal(v('User-agent: *\nDisallow: /~joe/', 'GPTBot', '/%7Ejoe/x').allowed, false);
+});
+
+test('regex characters in rules are literal', () => {
+  assert.equal(v('User-agent: *\nDisallow: /a.b', 'GPTBot', '/axb').allowed, true);
+  assert.equal(v('User-agent: *\nDisallow: /a+b(c)', 'GPTBot', '/a+b(c)').allowed, false);
+  assert.equal(v('User-agent: *\nDisallow: /a$b', 'GPTBot', '/a$b').allowed, false);
+});
+
+test('a hostile wildcard pattern finishes quickly', () => {
+  const txt = 'User-agent: *\nDisallow: /' + '*a'.repeat(40) + 'b';
+  const start = Date.now();
+  assert.equal(v(txt, 'GPTBot', '/' + 'a'.repeat(5000)).allowed, true);
+  assert.ok(Date.now() - start < 1000);
+});

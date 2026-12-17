@@ -37,10 +37,12 @@ export async function checkDomain(input, { path = '/', timeout = 12000, bots = B
   } catch (err) {
     return { domain, url, found: false, error: err.name === 'TimeoutError' ? 'TIMEOUT' : 'FETCH_FAILED', ...checkRobotsText('', { path, bots }) };
   }
-  // RFC 9309: a 4xx means no restrictions. A 5xx means crawlers should assume full disallow.
-  const looksLikeRobots = status === 200 && !/^\s*</.test(text) && /user-agent|allow|sitemap/i.test(text);
+  // RFC 9309: a 5xx means crawlers should assume full disallow. A 4xx means no restrictions,
+  // but 401, 403 and 429 usually mean the server refused this checker, not that the file is missing.
   if (status >= 500) {
     return { domain, url, status, found: false, unreachable: true, sitemaps: [], bots: bots.map(b => ({ ...b, allowed: false, via: 'none', rule: `Server error ${status}` })) };
   }
-  return { domain, url, status, found: looksLikeRobots, ...checkRobotsText(looksLikeRobots ? text : '', { path, bots }) };
+  const refused = [401, 403, 429].includes(status);
+  const looksLikeRobots = status >= 200 && status < 300 && !/^\s*</.test(text) && /user-agent|allow|sitemap/i.test(text);
+  return { domain, url, status, found: looksLikeRobots, ...(refused ? { refused } : {}), ...checkRobotsText(looksLikeRobots ? text : '', { path, bots }) };
 }

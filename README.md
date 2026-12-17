@@ -24,7 +24,7 @@ Training
   ...
 ```
 
-No dependencies. Node 18 or newer.
+No dependencies. Node 20 or newer.
 
 ## Why
 
@@ -42,12 +42,13 @@ A common, deliberate setup is to block training and keep AI search open.
 
 ```
 npx ai-crawler-checker example.com
+npx ai-crawler-checker https://example.com/blog/some-post
 npx ai-crawler-checker example.com --path /blog/some-post
 npx ai-crawler-checker example.com --json
 npx ai-crawler-checker --file ./robots.txt
 ```
 
-`--path` checks a specific URL path instead of the homepage. `--file` reads a local robots.txt, useful before you deploy a change. `--json` prints machine readable output.
+A full URL checks that page. `--path` does the same with a bare domain; in Git Bash on Windows use the full URL form, because Git Bash rewrites arguments that start with `/`. `--file` reads a local robots.txt, useful before you deploy a change. `--json` prints machine readable output.
 
 ## As a library
 
